@@ -1,4 +1,4 @@
-"""Command line: photo-prep PATH --out FOLDER"""
+"""Command line: photo-prep PATH --out FOLDER, and photo-prep inspect PATH"""
 
 import argparse
 import sys
@@ -6,6 +6,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from .metadata import inspect
 from .presets import PRESETS
 from .process import process
 
@@ -52,6 +53,7 @@ def prepare(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="photo-prep",
         description="Make clean, resized copies of photos. Originals are never changed.",
+        epilog="To see which private details a photo carries: photo-prep inspect PATH",
     )
     parser.add_argument("path", type=Path, help="a photo, or a folder of photos")
     parser.add_argument("--out", type=Path, required=True, help="folder for the finished photos")
@@ -94,5 +96,26 @@ def prepare(argv: list[str]) -> int:
     return 1 if failed else 0
 
 
+def report(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="photo-prep inspect", description="Show which private details photos carry.")
+    parser.add_argument("path", type=Path, help="a photo, or a folder of photos")
+    args = parser.parse_args(argv)
+
+    photos = find_photos(args.path)
+    if not photos:
+        return fail(f"no photos found at {args.path}")
+    failed = False
+    for photo in photos:
+        try:
+            found = [name for name, present in inspect(photo).items() if present]
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as error:
+            failed = True
+            print(f"failed  {photo.name}: {error}", file=sys.stderr)
+            continue
+        print(f"{photo.name}: {', '.join(found) or 'nothing private found'}")
+    return 1 if failed else 0
+
+
 def main(argv: list[str] | None = None) -> int:
-    return prepare(sys.argv[1:] if argv is None else argv)
+    argv = sys.argv[1:] if argv is None else argv
+    return report(argv[1:]) if argv[:1] == ["inspect"] else prepare(argv)
